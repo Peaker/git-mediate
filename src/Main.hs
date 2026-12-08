@@ -15,11 +15,11 @@ import           Environment (checkConflictStyle, openEditor, shouldUseColorByTe
 import qualified Git
 import qualified Opts
 import           Opts (Options(..))
-import           PPDiff (ppDiff, ColorEnable(..))
+import           PPDiff (ppDiff, ppUnifiedDiff, ColorEnable(..))
 import           Resolution (Result(..), NewContent(..))
 import qualified Resolution
 import qualified ResolutionOpts
-import           SideDiff (SideDiff(..), getConflictDiffs, getConflictDiff2s)
+import           SideDiff (Side(..), SideDiff(..), getConflictDiffs, getConflictDiff2s)
 import           StrUtils ((</>), ensureNewline)
 import           System.Directory (renameFile, removeFile, getPermissions, setPermissions)
 import           System.Exit (ExitCode(..), exitWith)
@@ -40,7 +40,11 @@ trimDiff :: Int -> [Diff a] -> [Diff a]
 trimDiff contextLen =
     reverse . f . reverse . f
     where
-        f l = drop (length (takeWhile both l) - contextLen) l
+        f l = drop (leadingContextToTrim contextLen l) l
+
+leadingContextToTrim :: Int -> [Diff a] -> Int
+leadingContextToTrim contextLen = max 0 . subtract contextLen . length . takeWhile both
+    where
         both Both{} = True
         both _ = False
 
@@ -51,16 +55,30 @@ dumpDiffs colorEnable opts filePath count (idx, conflict) =
         when opts.shouldDumpDiffs $ traverse_ dumpDiff $ getConflictDiffs conflict
         when opts.shouldDumpDiff2 $ dumpDiff2 $ getConflictDiff2s conflict
     where
+        baseStart = (Conflict.lineNo . Conflict.sideBase . markers) conflict + 1
+        incomingStart = (Conflict.lineNo . Conflict.sideB . markers) conflict + 1
+        printDiff oldStart newStart d
+            | opts.shouldUseUnifiedDiff = putStr $ ppUnifiedDiff filePath oldStart newStart d
+            | otherwise = putStr $ unlines $ map (ppDiff colorEnable) d
         dumpDiff d =
             do
                 putStrLn $ concat
                     [filePath, ":", show d.marker.lineNo, ":Diff", show d.side, ": ", d.marker.content]
-                putStr $ unlines $ map (ppDiff colorEnable) (trimDiff opts.envOptions.diffsContext d.diff)
+                printDiff (baseStart + skipped) (sideStart + skipped) (trimDiff context d.diff)
+            where
+                requestedContext = opts.envOptions.diffsContext
+                context
+                    | opts.shouldUseUnifiedDiff = max 0 requestedContext
+                    | otherwise = requestedContext
+                skipped = leadingContextToTrim context d.diff
+                sideStart = case d.side of
+                    A -> d.marker.lineNo + 1
+                    B -> incomingStart
         dumpDiff2 (markerA, markerB, d) =
             do
                 putStrLn $ concat [filePath, ":", show markerA.lineNo, " <->", markerA.content]
                 putStrLn $ concat [filePath, ":", show markerB.lineNo, ": ", markerB.content]
-                putStr $ unlines $ map (ppDiff colorEnable) d
+                printDiff (markerA.lineNo + 1) (markerB.lineNo + 1) d
 
 dumpAndOpenEditor :: ColorEnable -> Options -> FilePath -> [Conflict] -> IO ()
 dumpAndOpenEditor colorEnable opts path conflicts =

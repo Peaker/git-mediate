@@ -18,6 +18,7 @@ data Options = Options
     { shouldUseEditor :: Bool
     , shouldDumpDiffs :: Bool
     , shouldDumpDiff2 :: Bool
+    , shouldUseUnifiedDiff :: Bool
     , shouldUseColor :: Maybe ColorEnable
     , shouldSetConflictStyle :: Bool
     , shouldResetIndex :: Bool
@@ -54,6 +55,10 @@ optionsParser envOpts =
     <*> O.switch
         ( O.long "diff2" <> O.short '2'
             <> O.help "Dump the diff between left and right in each conflict remaining"
+        )
+    <*> O.switch
+        ( O.long "unified-diff"
+            <> O.help "Format -d and -2 as uncolored unified diffs for tools such as delta"
         )
     <*> colorParser
     <*> O.switch

@@ -161,6 +161,14 @@ Sometimes, the conflict is just a giant block of incomprehensible text next to a
 
 You can use the `-d` flag to show the conflict in diff-from-base form. Then, you can manually apply the changes you see in both the base and wherever needed, and use git-mediate again to make sure you've updated everything appropriately.
 
+For word-level highlighting with Delta, use `--unified-diff` with `-d` or `-2`.
+
+```sh
+git mediate -d --unified-diff | delta --color-only
+```
+
+The hunk line numbers refer to the sections within the file containing the conflict markers.
+
 ## License
 
 Copyright (C) 2014-2024  Eyal Lotem
